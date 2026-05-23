@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}评论流水线{% endblock %}
+{% block header %}评论流水线{% endblock %}
+{% block content %}
+
+<!-- Config Form -->
+<div class="bg-white rounded-xl shadow p-6 mb-6">
+  <h3 class="font-semibold text-gray-700 mb-4">评论配置</h3>
+  <form id="comment-config" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+    <div class="col-span-2">
+      <label class="block text-sm text-gray-600 mb-1">搜索关键词 (| 分隔)</label>
+      <input name="keywords" value="保研求助|保研经验|保研夏令营|保研面试" class="w-full border rounded-lg px-3 py-2 text-sm" />
+    </div>
+    <div>
+      <label class="block text-sm text-gray-600 mb-1">账号</label>
+      <div class="flex gap-3 mt-2">
+        <label class="flex items-center gap-1 text-sm"><input type="checkbox" name="accounts" value="account_a" checked /> Account A</label>
+        <label class="flex items-center gap-1 text-sm"><input type="checkbox" name="accounts" value="account_b" /> Account B</label>
+      </div>
+    </div>
+    <div>
+      <label class="block text-sm text-gray-600 mb-1">评论条数/账号</label>
+      <input name="max_comments" type="number" value="40" class="w-full border rounded-lg px-3 py-2 text-sm" />
+    </div>
+    <div>
+      <label class="block text-sm text-gray-600 mb-1">间隔 (秒)</label>
+      <input name="delay" type="number" value="40" class="w-full border rounded-lg px-3 py-2 text-sm" />
+    </div>
+    <div>
+      <label class="block text-sm text-gray-600 mb-1">最大天数</label>
+      <input name="max_age_days" type="number" value="14" class="w-full border rounded-lg px-3 py-2 text-sm" />
+    </div>
+    <div class="flex items-end gap-2">
+      <label class="flex items-center gap-1 text-sm mb-2"><input type="checkbox" name="dry_run" checked /> 仅预览</label>
+      <label class="flex items-center gap-1 text-sm mb-2"><input type="checkbox" name="no_exclude" /> 不过滤</label>
+    </div>
+    <div class="flex items-end gap-2">
+      <button type="button" onclick="previewComments()"
+              class="bg-blue-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-600">预览搜索</button>
+      <button type="button" onclick="runComments()"
+              class="bg-green-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-green-700">▶ 开始评论</button>
+      <button type="button" onclick="cancelCurrentTask()"
+              class="bg-red-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-red-600 hidden" id="btn-cancel">取消</button>
+    </div>
+  </form>
+</div>
+
+<!-- Preview Table -->
+<div class="bg-white rounded-xl shadow p-6 mb-6 hidden" id="preview-section">
+  <h3 class="font-semibold text-gray-700 mb-3">搜索结果预览</h3>
+  <div id="preview-table" class="overflow-x-auto"></div>
+</div>
+
+<!-- Log Viewer -->
+<div class="bg-white rounded-xl shadow p-6 mb-6 hidden" id="task-log-section">
+  <h3 class="font-semibold text-gray-700 mb-3">任务日志 <span class="text-xs text-gray-400" id="task-id-label"></span></h3>
+  <div id="task-log-container"></div>
+</div>
+
+<!-- Templates Editor -->
+<div class="bg-white rounded-xl shadow p-6 mb-6">
+  <div class="flex items-center justify-between mb-3">
+    <h3 class="font-semibold text-gray-700">评论模板</h3>
+    <button onclick="addTemplate()" class="text-blue-500 text-sm hover:underline">+ 添加模板</button>
+  </div>
+  <div id="templates-list" class="space-y-2"></div>
+</div>
+
+<!-- Dedup State -->
+<div class="bg-white rounded-xl shadow p-6 mb-6">
+  <div class="flex items-center justify-between mb-3">
+    <h3 class="font-semibold text-gray-700">去重状态</h3>
+    <button onclick="clearDedup()" class="text-red-500 text-sm hover:underline">清空去重</button>
+  </div>
+  <div id="dedup-info" class="text-sm text-gray-400">Loading...</div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+let currentTaskId = null;
+
+// Helper: get form values
+function getConfig() {
+    const f = document.getElementById('comment-config');
+    const accounts = [...f.querySelectorAll('input[name="accounts"]:checked')].map(c => c.value);
+    return {
+        keywords: f.querySelector('input[name="keywords"]').value.split('|').filter(Boolean),
+        accounts: accounts,
+        max_comments: parseInt(f.querySelector('input[name="max_comments"]').value),
+        delay: parseInt(f.querySelector('input[name="delay"]').value),
+        max_age_days: parseInt(f.querySelector('input[name="max_age_days"]').value),
+        dry_run: f.querySelector('input[name="dry_run"]').checked,
+        no_exclude: f.querySelector('input[name="no_exclude"]').checked,
+    };
+}
+
+async function previewComments() {
+    const cfg = getConfig();
+    const resp = await fetch('/api/comments/search', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({keywords: cfg.keywords, port: 9222, account: cfg.accounts[0] || 'account_a', max_age_days: cfg.max_age_days, no_exclude: cfg.no_exclude})
+    });
+    const data = await resp.json();
+    const section = document.getElementById('preview-section');
+    section.classList.remove('hidden');
+    let html = `<p class="text-sm text-gray-500 mb-2">Found ${data.total_found} feeds</p><table class="w-full text-sm"><thead><tr class="bg-gray-50 text-left"><th class="p-2">#</th><th class="p-2">Title</th><th class="p-2">Author</th><th class="p-2">Time</th><th class="p-2">Feed ID</th></tr></thead><tbody>`;
+    data.feeds.forEach((f, i) => {
+        html += `<tr class="border-t"><td class="p-2 text-gray-400">${i+1}</td><td class="p-2 max-w-xs truncate">${escapeHtml(f.title)}</td><td class="p-2">${escapeHtml(f.author)}</td><td class="p-2">${f.time_label || '--'}</td><td class="p-2 text-xs text-gray-400">${f.feed_id}</td></tr>`;
+    });
+    html += '</tbody></table>';
+    document.getElementById('preview-table').innerHTML = html;
+}
+
+async function runComments() {
+    const cfg = getConfig();
+    if (!cfg.keywords.length) return alert('Please enter keywords');
+    const resp = await fetch('/api/comments/run', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(cfg)
+    });
+    const data = await resp.json();
+    currentTaskId = data.task_id;
+    document.getElementById('task-id-label').textContent = `(${data.task_id})`;
+    document.getElementById('task-log-section').classList.remove('hidden');
+    document.getElementById('btn-cancel').classList.remove('hidden');
+    startTaskStream(data.task_id, 'task-log-container');
+}
+
+async function cancelCurrentTask() {
+    if (currentTaskId && confirm('Cancel task?')) {
+        await fetch(`/api/tasks/${currentTaskId}/cancel`, {method: 'POST'});
+        document.getElementById('btn-cancel').classList.add('hidden');
+    }
+}
+
+// Templates
+async function loadTemplates() {
+    const resp = await fetch('/api/comments/templates');
+    const templates = await resp.json();
+    let html = '';
+    templates.forEach(t => {
+        html += `<div class="flex items-center gap-2 text-sm p-2 bg-gray-50 rounded" id="tmpl-${t.id}">
+            <span class="${t.is_active ? '' : 'line-through text-gray-400'} flex-1">${escapeHtml(t.text)}</span>
+            <button onclick="toggleTemplate(${t.id}, ${!t.is_active})" class="text-xs ${t.is_active ? 'text-yellow-500' : 'text-green-500'} hover:underline">${t.is_active ? '停用' : '启用'}</button>
+            <button onclick="deleteTemplate(${t.id})" class="text-xs text-red-400 hover:underline">删除</button>
+        </div>`;
+    });
+    document.getElementById('templates-list').innerHTML = html || '<p class="text-sm text-gray-400">No templates</p>';
+}
+
+async function addTemplate() {
+    const text = prompt('Enter template text:');
+    if (!text) return;
+    await fetch('/api/comments/templates', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})});
+    loadTemplates();
+}
+
+async function toggleTemplate(id, active) {
+    await fetch(`/api/comments/templates/${id}`, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({is_active: active})});
+    loadTemplates();
+}
+
+async function deleteTemplate(id) {
+    if (!confirm('Delete template?')) return;
+    await fetch(`/api/comments/templates/${id}`, {method: 'DELETE'});
+    loadTemplates();
+}
+
+// Dedup
+async function loadDedup() {
+    const resp = await fetch('/api/comments/dedup-state');
+    const data = await resp.json();
+    document.getElementById('dedup-info').innerHTML = `Dual: ${data.dual_count} IDs | Single: ${data.single_count} IDs`;
+}
+
+async function clearDedup() {
+    if (!confirm('Clear ALL dedup state? This cannot be undone.')) return;
+    await fetch('/api/comments/dedup-state/clear?scope=dual', {method: 'DELETE'});
+    await fetch('/api/comments/dedup-state/clear?scope=single', {method: 'DELETE'});
+    loadDedup();
+}
+
+document.addEventListener('DOMContentLoaded', () => { loadTemplates(); loadDedup(); });
+</script>
+{% endblock %}

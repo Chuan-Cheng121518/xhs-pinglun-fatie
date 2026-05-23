@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}设置{% endblock %}
+{% block header %}设置{% endblock %}
+{% block content %}
+<div class="max-w-2xl mx-auto space-y-6">
+  <!-- Defaults -->
+  <div class="bg-white rounded-xl shadow p-6">
+    <h3 class="font-semibold text-gray-700 mb-4">默认参数</h3>
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="block text-sm text-gray-600 mb-1">默认评论数</label>
+        <input id="set-max" type="number" value="40" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label class="block text-sm text-gray-600 mb-1">默认间隔 (秒)</label>
+        <input id="set-delay" type="number" value="40" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label class="block text-sm text-gray-600 mb-1">默认最大天数</label>
+        <input id="set-age" type="number" value="14" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label class="block text-sm text-gray-600 mb-1">不过滤机构</label>
+        <select id="set-no-exclude" class="w-full border rounded-lg px-3 py-2 text-sm">
+          <option value="false">否 (过滤机构/广告)</option>
+          <option value="true">是 (显示全部)</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Account Config -->
+  <div class="bg-white rounded-xl shadow p-6">
+    <h3 class="font-semibold text-gray-700 mb-4">账号配置</h3>
+    <div id="settings-accounts" class="space-y-3"></div>
+  </div>
+
+  <!-- Chrome Info -->
+  <div class="bg-white rounded-xl shadow p-6">
+    <h3 class="font-semibold text-gray-700 mb-4">系统信息</h3>
+    <div id="chrome-info" class="text-sm text-gray-500">Loading...</div>
+  </div>
+
+  <button onclick="saveSettings()" class="bg-blue-500 text-white px-6 py-2 rounded-lg text-sm hover:bg-blue-600">保存设置</button>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadSettings() {
+    try {
+        const resp = await fetch('/api/settings');
+        const settings = await resp.json();
+        document.getElementById('set-max').value = settings.default_max_comments || '40';
+        document.getElementById('set-delay').value = settings.default_delay || '40';
+        document.getElementById('set-age').value = settings.default_max_age || '14';
+        document.getElementById('set-no-exclude').value = settings.no_exclude || 'false';
+    } catch(e) {}
+
+    // Load accounts
+    try {
+        const resp = await fetch('/api/accounts');
+        const accounts = await resp.json();
+        let html = '';
+        accounts.forEach(a => {
+            html += `<div class="flex items-center gap-3 p-2 bg-gray-50 rounded text-sm">
+                <span class="font-medium">${a.name}</span>
+                <span class="text-gray-400">Port: ${a.port}</span>
+                <span class="text-xs ${a.chrome_running ? 'text-green-500' : 'text-gray-400'}">${a.chrome_running ? 'Running' : 'Stopped'}</span>
+                <span class="text-xs ${a.logged_in ? 'text-green-500' : 'text-red-400'}">${a.logged_in ? 'Logged in' : 'Not logged in'}</span>
+            </div>`;
+        });
+        document.getElementById('settings-accounts').innerHTML = html || '<p class="text-sm text-gray-400">No accounts</p>';
+    } catch(e) {}
+
+    // Chrome info
+    document.getElementById('chrome-info').innerHTML = 'Chrome CDP ports: 9222 (account_a), 9223 (account_b)';
+}
+
+async function saveSettings() {
+    const settings = {
+        default_max_comments: document.getElementById('set-max').value,
+        default_delay: document.getElementById('set-delay').value,
+        default_max_age: document.getElementById('set-age').value,
+        no_exclude: document.getElementById('set-no-exclude').value,
+    };
+    await fetch('/api/settings', {
+        method: 'PUT', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({settings})
+    });
+    alert('Settings saved');
+}
+
+document.addEventListener('DOMContentLoaded', loadSettings);
+</script>
+{% endblock %}

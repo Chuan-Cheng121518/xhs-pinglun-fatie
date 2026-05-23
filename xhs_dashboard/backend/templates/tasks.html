@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}任务历史{% endblock %}
+{% block header %}任务历史{% endblock %}
+{% block content %}
+
+<!-- Filters -->
+<div class="bg-white rounded-xl shadow p-4 mb-6">
+  <div class="flex flex-wrap items-center gap-4">
+    <div>
+      <label class="text-xs text-gray-500">类型</label>
+      <select id="filter-type" class="border rounded px-2 py-1 text-sm ml-1" onchange="loadTasks()">
+        <option value="">全部</option>
+        <option value="comment_batch">评论批量</option>
+        <option value="comment_verify">评论验证</option>
+        <option value="note_publish">笔记发布</option>
+        <option value="cover_gen">封面生成</option>
+      </select>
+    </div>
+    <div>
+      <label class="text-xs text-gray-500">状态</label>
+      <select id="filter-status" class="border rounded px-2 py-1 text-sm ml-1" onchange="loadTasks()">
+        <option value="">全部</option>
+        <option value="running">运行中</option>
+        <option value="completed">已完成</option>
+        <option value="failed">失败</option>
+        <option value="cancelled">已取消</option>
+      </select>
+    </div>
+    <button onclick="loadTasks()" class="text-blue-500 text-sm hover:underline">刷新</button>
+  </div>
+</div>
+
+<!-- Task List -->
+<div class="bg-white rounded-xl shadow overflow-hidden">
+  <table class="w-full text-sm">
+    <thead><tr class="bg-gray-50 text-left"><th class="p-3">ID</th><th class="p-3">类型</th><th class="p-3">状态</th><th class="p-3">账号</th><th class="p-3">创建时间</th><th class="p-3">用时</th><th class="p-3">操作</th></tr></thead>
+    <tbody id="task-list"><tr><td colspan="7" class="p-4 text-center text-gray-400">Loading...</td></tr></tbody>
+  </table>
+  <div class="flex justify-center p-3" id="load-more-row">
+    <button onclick="loadTasks(true)" class="text-blue-500 text-sm hover:underline">加载更多</button>
+  </div>
+</div>
+
+<!-- Task Detail Modal -->
+<div id="task-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden" onclick="if(event.target===this)closeModal()">
+  <div class="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[80vh] overflow-y-auto m-4">
+    <div class="sticky top-0 bg-white border-b px-6 py-4 flex items-center justify-between">
+      <h3 class="font-semibold text-lg">任务详情</h3>
+      <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+    </div>
+    <div class="p-6">
+      <div id="modal-content"></div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+let taskOffset = 0;
+
+async function loadTasks(append = false) {
+    if (!append) taskOffset = 0;
+    const type = document.getElementById('filter-type').value;
+    const status = document.getElementById('filter-status').value;
+    const params = new URLSearchParams({limit: '50', offset: String(taskOffset)});
+    if (type) params.set('type', type);
+    if (status) params.set('status', status);
+
+    const resp = await fetch(`/api/tasks?${params}`);
+    const tasks = await resp.json();
+
+    const statusColors = {running: 'text-blue-500', completed: 'text-green-500', failed: 'text-red-500', cancelled: 'text-yellow-500', pending: 'text-gray-400'};
+    const typeLabels = {comment_batch: '评论批量', comment_verify: '评论验证', note_publish: '笔记发布', cover_gen: '封面生成'};
+    let html = '';
+
+    tasks.forEach(t => {
+        const sc = statusColors[t.status] || 'text-gray-400';
+        const dur = t.started_at && t.completed_at ? ((new Date(t.completed_at+'Z') - new Date(t.started_at+'Z')) / 1000).toFixed(0) + 's' : '--';
+        html += `<tr class="border-t hover:bg-gray-50 cursor-pointer" onclick="openTaskDetail('${t.id}')">
+            <td class="p-3 text-xs font-mono">${t.id}</td>
+            <td class="p-3">${typeLabels[t.type] || t.type}</td>
+            <td class="p-3 ${sc} font-medium">${t.status}</td>
+            <td class="p-3 text-xs">${t.account || '--'}</td>
+            <td class="p-3 text-xs text-gray-400">${t.created_at}</td>
+            <td class="p-3 text-xs">${dur}</td>
+            <td class="p-3">
+                ${t.status === 'running' ? `<button onclick="event.stopPropagation();cancelTask('${t.id}')" class="text-red-500 text-xs hover:underline">取消</button>` : ''}
+            </td>
+        </tr>`;
+    });
+
+    if (append) {
+        document.getElementById('task-list').innerHTML += html;
+    } else {
+        document.getElementById('task-list').innerHTML = html || '<tr><td colspan="7" class="p-4 text-center text-gray-400">No tasks found</td></tr>';
+    }
+
+    taskOffset += tasks.length;
+    if (tasks.length < 50) {
+        document.getElementById('load-more-row').innerHTML = '<span class="text-xs text-gray-400">No more</span>';
+    }
+}
+
+async function openTaskDetail(taskId) {
+    const resp = await fetch(`/api/tasks/${taskId}`);
+    const task = await resp.json();
+    const params = JSON.parse(task.params_json || '{}');
+    const result = task.result_json ? JSON.parse(task.result_json) : null;
+
+    let html = `<div class="grid grid-cols-2 gap-4 mb-4">
+        <div><span class="text-gray-400 text-xs">ID</span><p class="font-mono text-sm">${task.id}</p></div>
+        <div><span class="text-gray-400 text-xs">类型</span><p class="text-sm">${task.type}</p></div>
+        <div><span class="text-gray-400 text-xs">状态</span><p class="text-sm font-medium">${task.status}</p></div>
+        <div><span class="text-gray-400 text-xs">账号</span><p class="text-sm">${task.account || '--'}</p></div>
+        <div><span class="text-gray-400 text-xs">创建</span><p class="text-xs">${task.created_at}</p></div>
+        <div><span class="text-gray-400 text-xs">完成</span><p class="text-xs">${task.completed_at || '--'}</p></div>
+    </div>`;
+
+    html += '<details class="mb-4"><summary class="text-sm text-gray-600 cursor-pointer">Parameters</summary>';
+    html += `<pre class="text-xs bg-gray-50 p-2 rounded mt-1 overflow-x-auto">${escapeHtml(JSON.stringify(params, null, 2))}</pre></details>`;
+
+    if (result) {
+        html += '<details class="mb-4"><summary class="text-sm text-gray-600 cursor-pointer">Result</summary>';
+        html += `<pre class="text-xs bg-gray-50 p-2 rounded mt-1 overflow-x-auto">${escapeHtml(JSON.stringify(result, null, 2))}</pre></details>`;
+    }
+
+    if (task.error_message) {
+        html += `<div class="bg-red-50 text-red-600 p-3 rounded text-sm mb-4">${escapeHtml(task.error_message)}</div>`;
+    }
+
+    // Logs
+    html += '<h4 class="text-sm font-semibold text-gray-700 mb-2">Logs</h4>';
+    html += '<div class="bg-gray-900 text-green-400 font-mono text-xs p-3 rounded max-h-64 overflow-y-auto space-y-0.5">';
+    if (task.logs && task.logs.length) {
+        task.logs.forEach(l => {
+            html += `<div>${escapeHtml(l.message)}</div>`;
+        });
+    } else {
+        html += '<span class="text-gray-500">No logs</span>';
+    }
+    html += '</div>';
+
+    document.getElementById('modal-content').innerHTML = html;
+    document.getElementById('task-modal').classList.remove('hidden');
+}
+
+function closeModal() {
+    document.getElementById('task-modal').classList.add('hidden');
+}
+
+document.addEventListener('DOMContentLoaded', () => loadTasks());
+</script>
+{% endblock %}

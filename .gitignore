@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Claude Code config (root only)
+/.claude/
+/.agents/
+
+# Inner project config (keep scripts only)
+deepseek 10r/.claude/.claude/
+deepseek 10r/.claude/settings.json
+deepseek 10r/.claude/settings.local.json
+deepseek 10r/.claude/skills/
+
+# Local state & data
+*.db
+*.db-shm
+*.db-wal
+deepseek 10r/.claude/scripts/.xhs_*
+deepseek 10r/.claude/scripts/hot_posts_analysis.json
+deepseek 10r/.claude/scripts/screenshots/
+deepseek 10r/.claude/scripts/test_cover*.png
+skills-lock.json
+
+# Temp
+*.tmp
+*.temp

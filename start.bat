@@ -1,0 +1,6 @@
+@echo off
+echo 安装依赖...
+pip install -q flask==2.3.3
+echo 启动笔记网站...
+python app.py
+pause

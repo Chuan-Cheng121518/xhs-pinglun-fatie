@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block header %}Dashboard{% endblock %}
+{% block content %}
+
+<!-- Stats Cards -->
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+  <div class="bg-white rounded-xl shadow p-5">
+    <p class="text-gray-500 text-sm">今日任务</p>
+    <p class="text-3xl font-bold text-gray-800 mt-1" id="stat-today">--</p>
+  </div>
+  <div class="bg-white rounded-xl shadow p-5">
+    <p class="text-gray-500 text-sm">已发评论</p>
+    <p class="text-3xl font-bold text-green-600 mt-1" id="stat-comments">--</p>
+  </div>
+  <div class="bg-white rounded-xl shadow p-5">
+    <p class="text-gray-500 text-sm">已发笔记</p>
+    <p class="text-3xl font-bold text-purple-600 mt-1" id="stat-notes">--</p>
+  </div>
+  <div class="bg-white rounded-xl shadow p-5">
+    <p class="text-gray-500 text-sm">活跃任务</p>
+    <p class="text-3xl font-bold text-blue-600 mt-1" id="stat-active">0</p>
+  </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <!-- Active Tasks -->
+  <div class="bg-white rounded-xl shadow p-5">
+    <h3 class="font-semibold text-gray-700 mb-3">活跃任务</h3>
+    <div id="active-tasks" class="space-y-2">
+      <p class="text-sm text-gray-400">Loading...</p>
+    </div>
+  </div>
+
+  <!-- Recent Activity -->
+  <div class="bg-white rounded-xl shadow p-5">
+    <h3 class="font-semibold text-gray-700 mb-3">最近动态</h3>
+    <div id="recent-activity" class="space-y-1 text-sm">
+      <p class="text-gray-400">Loading...</p>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+  <a href="/comments" class="bg-white rounded-xl shadow p-4 hover:shadow-md transition text-center">
+    <p class="text-2xl mb-1">💬</p><p class="text-sm font-medium text-gray-700">评论流水线</p>
+  </a>
+  <a href="/notes" class="bg-white rounded-xl shadow p-4 hover:shadow-md transition text-center">
+    <p class="text-2xl mb-1">📝</p><p class="text-sm font-medium text-gray-700">发布笔记</p>
+  </a>
+  <a href="/covers" class="bg-white rounded-xl shadow p-4 hover:shadow-md transition text-center">
+    <p class="text-2xl mb-1">🎨</p><p class="text-sm font-medium text-gray-700">封面生成</p>
+  </a>
+  <a href="/tasks" class="bg-white rounded-xl shadow p-4 hover:shadow-md transition text-center">
+    <p class="text-2xl mb-1">📋</p><p class="text-sm font-medium text-gray-700">任务历史</p>
+  </a>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadDashboard() {
+    try {
+        const resp = await fetch('/api/dashboard/stats');
+        const stats = await resp.json();
+        document.getElementById('stat-today').textContent = stats.tasks_today || 0;
+        document.getElementById('stat-comments').textContent = stats.comments_posted || 0;
+        document.getElementById('stat-notes').textContent = stats.notes_published || 0;
+        document.getElementById('stat-active').textContent = stats.active_tasks || 0;
+    } catch(e) { console.error(e); }
+
+    // Active tasks
+    try {
+        const resp = await fetch('/api/tasks?status=running&limit=10');
+        const tasks = await resp.json();
+        let html = '';
+        if (tasks.length) {
+            tasks.forEach(t => {
+                html += `<div class="flex items-center justify-between p-2 bg-gray-50 rounded text-sm">
+                    <span><span class="text-blue-500">▶</span> ${t.type} <span class="text-xs text-gray-400">${t.id}</span></span>
+                    <a href="/tasks" class="text-blue-500 text-xs hover:underline">详情</a>
+                </div>`;
+            });
+        } else {
+            html = '<p class="text-sm text-gray-400">No active tasks</p>';
+        }
+        document.getElementById('active-tasks').innerHTML = html;
+    } catch(e) {}
+
+    // Recent activity
+    try {
+        const resp = await fetch('/api/dashboard/activity?limit=15');
+        const logs = await resp.json();
+        const colors = {info:'text-gray-500',warn:'text-yellow-500',error:'text-red-400',success:'text-green-500'};
+        let html = '';
+        logs.forEach(l => {
+            const cls = colors[l.level] || 'text-gray-400';
+            html += `<div class="${cls}"><span class="text-xs text-gray-300">${l.created_at}</span> ${escapeHtml(l.message)}</div>`;
+        });
+        if (!logs.length) html = '<p class="text-gray-400">No activity yet</p>';
+        document.getElementById('recent-activity').innerHTML = html;
+    } catch(e) {}
+}
+
+document.addEventListener('DOMContentLoaded', loadDashboard);
+setInterval(loadDashboard, 15000);
+</script>
+{% endblock %}

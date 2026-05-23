@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XHS Dashboard - {% block title %}Home{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+    <script src="/static/js/app.js"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div class="flex h-screen">
+        <!-- Sidebar -->
+        <aside class="w-64 bg-slate-900 text-white flex flex-col shrink-0">
+            <div class="p-4 border-b border-slate-700">
+                <h1 class="text-lg font-bold">XHS Dashboard</h1>
+                <p class="text-xs text-slate-400">小红书自动化工具</p>
+            </div>
+            <nav class="flex-1 p-3 space-y-1">
+                {% set nav_items = [
+                    ('dashboard', '📊', 'Dashboard'),
+                    ('comments', '💬', '评论流水线'),
+                    ('notes', '📝', '笔记发布'),
+                    ('covers', '🎨', '封面生成'),
+                    ('tasks', '📋', '任务历史'),
+                    ('settings', '⚙️', '设置'),
+                ] %}
+                {% for page_id, icon, label in nav_items %}
+                <a href="/{{ page_id }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm
+                          {% if active_page == page_id %}bg-slate-700 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}
+                          transition-colors">
+                    <span>{{ icon }}</span>
+                    <span>{{ label }}</span>
+                </a>
+                {% endfor %}
+            </nav>
+            <div class="p-3 border-t border-slate-700 text-xs text-slate-500" id="account-status">
+                Loading...
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col overflow-hidden">
+            <header class="bg-white shadow-sm px-6 py-3 flex items-center justify-between shrink-0">
+                <h2 class="text-xl font-semibold text-gray-800">{% block header %}Dashboard{% endblock %}</h2>
+                <div class="flex items-center gap-4 text-sm text-gray-500">
+                    <span id="chrome-status">Chrome: --</span>
+                </div>
+            </header>
+            <main class="flex-1 overflow-y-auto p-6">
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>简单笔记</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>我的笔记</h1>
+            <button id="newNoteBtn" class="btn primary">新建笔记</button>
+        </header>
+
+        <main>
+            <div id="notesList" class="notes-list">
+                <!-- 笔记列表将在这里动态生成 -->
+            </div>
+
+            <div id="noteEditor" class="note-editor" style="display: none;">
+                <h2 id="editorTitle">编辑笔记</h2>
+                <input type="hidden" id="noteId">
+                <div class="form-group">
+                    <label for="noteTitle">标题</label>
+                    <input type="text" id="noteTitle" placeholder="输入笔记标题">
+                </div>
+                <div class="form-group">
+                    <label for="noteContent">内容</label>
+                    <textarea id="noteContent" rows="15" placeholder="输入笔记内容"></textarea>
+                </div>
+                <div class="form-actions">
+                    <button id="saveNoteBtn" class="btn primary">保存</button>
+                    <button id="cancelEditBtn" class="btn secondary">取消</button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>
