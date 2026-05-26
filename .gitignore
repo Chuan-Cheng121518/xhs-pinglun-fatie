@@ -11,7 +11,6 @@ __pycache__/
 deepseek 10r/.claude/.claude/
 deepseek 10r/.claude/settings.json
 deepseek 10r/.claude/settings.local.json
-deepseek 10r/.claude/skills/
 
 # Local state & data
 *.db
